@@ -102,6 +102,7 @@ journeyRoute.setAttribute("viewBox", "0 0 600 400");
 journeyRoute.setAttribute("preserveAspectRatio", "none");
 journeyRoute.setAttribute("aria-hidden", "true");
 journeyRoute.classList.add("home-route");
+const journeyLine = "M18 385 C61 340 109 342 155 326 C221 302 248 258 361 258 C438 258 479 229 441 204 C411 183 333 189 277 186 C199 182 139 166 132 138 C123 105 232 115 297 93 C373 67 429 57 535 79";
 journeyRoute.innerHTML = `<defs>
   <filter id="journey-paper-wear" x="-5%" y="-8%" width="110%" height="116%">
     <feTurbulence type="fractalNoise" baseFrequency=".25 .38" numOctaves="3" seed="12" result="paperGrain"/>
@@ -110,12 +111,31 @@ journeyRoute.innerHTML = `<defs>
       values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2.7 0 0 0 -.55" result="grainMask"/>
     <feComposite in="softEdge" in2="grainMask" operator="in"/>
   </filter>
+  <filter id="journey-route-soften" x="-10%" y="-12%" width="120%" height="124%">
+    <feGaussianBlur stdDeviation="8"/>
+  </filter>
+  <mask id="journey-route-reveal" maskUnits="userSpaceOnUse" x="-15" y="-15" width="630" height="430">
+    <path class="home-route-pen" pathLength="100" d="${journeyLine}"/>
+  </mask>
+  <mask id="journey-route-current" maskUnits="userSpaceOnUse" x="-15" y="-15" width="630" height="430">
+    <path class="home-route-glint" filter="url(#journey-route-soften)" pathLength="100" d="${journeyLine}"/>
+  </mask>
 </defs>`;
 const routePath = document.createElementNS(journeyRoute.namespaceURI, "path");
-routePath.setAttribute("d", "M18 385 C61 340 109 342 155 326 C221 302 248 258 361 258 C438 258 479 229 441 204 C411 183 333 189 277 186 C199 182 139 166 132 138 C123 105 232 115 297 93 C373 67 429 57 535 79 C428 66 379 75 303 100 C238 122 134 112 139 138 C144 163 203 176 279 180 C334 183 415 176 448 199 C493 231 446 266 361 265 C251 264 225 311 157 332 C106 347 64 344 18 385Z");
+routePath.setAttribute("d", journeyLine + " C428 66 379 75 303 100 C238 122 134 112 139 138 C144 163 203 176 279 180 C334 183 415 176 448 199 C493 231 446 266 361 265 C251 264 225 311 157 332 C106 347 64 344 18 385Z");
 routePath.setAttribute("filter", "url(#journey-paper-wear)");
-journeyRoute.append(routePath);
-map.append(journeyRoute);
+routePath.classList.add("home-route-ink");
+const routeReveal = document.createElementNS(journeyRoute.namespaceURI, "g");
+routeReveal.classList.add("home-route-reveal");
+const routeCurrent = document.createElementNS(journeyRoute.namespaceURI, "g");
+routeCurrent.classList.add("home-route-current");
+routeCurrent.setAttribute("mask", "url(#journey-route-current)");
+routeCurrent.append(clone(routePath));
+routeReveal.append(clone(routePath), routeCurrent);
+journeyRoute.append(routePath, routeReveal);
+const routeLantern = el("span", "", "home-route-lantern");
+routeLantern.setAttribute("aria-hidden", "true");
+map.append(journeyRoute, routeLantern);
 for (const [key, year, label] of [
   ["origin", "2013—2015", "带着好奇，初识冥想"],
   ["practice", "2015—2022", "规律练习与带领"],
@@ -131,7 +151,14 @@ for (const [key, year, label] of [
   figure.src = "assets/home-" + key + ".png";
   figure.alt = "";
   const illustration = el("span", "", "home-journey-illustration");
-  illustration.append(figure, entryCue());
+  if (key === "origin") {
+    const lampArtwork = el("span", "", "home-lamp-artwork");
+    lampArtwork.append(figure);
+    illustration.append(lampArtwork);
+  } else {
+    illustration.append(figure);
+  }
+  illustration.append(entryCue());
   stop.append(illustration, caption);
   map.append(stop);
 }
@@ -1029,6 +1056,7 @@ const notebook = sheet.parentElement;
 let current = null;
 let turningLeaf = null;
 let turnAnimation = null;
+let homeWalk = [];
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const wechatOnIOS = /MicroMessenger/i.test(navigator.userAgent)
   && /iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -1049,6 +1077,7 @@ function snapshotLeaf(fromCover) {
   leaf.inert = true;
   leaf.setAttribute("aria-hidden", "true");
   leaf.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+  leaf.querySelector(".home-route")?.classList.remove("is-flowing");
   Object.assign(leaf.style, {
     left: rect.left - bookRect.left - notebook.clientLeft + "px",
     top: rect.top - bookRect.top - notebook.clientTop + "px",
@@ -1060,7 +1089,55 @@ function snapshotLeaf(fromCover) {
   return leaf;
 }
 
-function animatePageTurn(moving, backwards) {
+function revealHomeRoute() {
+  if (current !== "about" || reduced()) return;
+  const route = content.querySelector(".home-route");
+  const path = route.querySelector(".home-route-pen");
+  const lantern = route.parentElement.querySelector(".home-route-lantern");
+  const revealLayer = route.querySelector(".home-route-reveal");
+  const length = path.getTotalLength();
+  const { width, height } = route.viewBox.baseVal;
+  const points = [];
+  let elapsed = 0;
+
+  // Give the 2015 and 2023 illustrations a little more time as the light passes.
+  for (let step = 0; step <= 100; step++) {
+    const progress = step / 100;
+    const distanceToStory = Math.min(Math.abs(progress - .355), Math.abs(progress - .654));
+    const storyPause = Math.max(0, 1 - distanceToStory / .07);
+    const arrival = Math.max(0, (progress - .9) / .1);
+    if (step > 0) elapsed += 1 + storyPause + arrival * 2.3;
+    const { x, y } = path.getPointAtLength(length * progress);
+    points.push({
+      left: (100 * x / width) + "%",
+      top: (100 * y / height) + "%",
+      opacity: Math.min(1, progress * 15) * (1 - arrival * .24),
+      elapsed,
+    });
+  }
+
+  // The same arc-length samples and start time keep the bright edge under the light.
+  const lanternFrames = points.map(({ elapsed: time, ...point }) => ({ ...point, offset: time / elapsed }));
+  const lineFrames = lanternFrames.map(({ offset }, step) => ({
+    strokeDashoffset: (100 - step) + "px",
+    offset,
+  }));
+  const timing = { duration: 32000, delay: 250, fill: "both" };
+
+  revealLayer.setAttribute("mask", "url(#journey-route-reveal)");
+  route.classList.add("is-drawing", "is-flowing");
+  const startTime = document.timeline?.currentTime;
+  const trace = path.animate(lineFrames, timing);
+  const light = lantern.animate(lanternFrames, timing);
+  if (startTime != null) trace.startTime = light.startTime = startTime;
+  homeWalk = [trace, light];
+  trace.onfinish = () => {
+    revealLayer.removeAttribute("mask");
+    route.classList.remove("is-drawing");
+  };
+}
+
+function animatePageTurn(moving, backwards, afterTurn) {
   const flat = wechatOnIOS
     ? "translateX(-2%) skewY(-3deg) scaleX(.035)"
     : "perspective(1800px) rotateY(-87deg)";
@@ -1077,11 +1154,16 @@ function animatePageTurn(moving, backwards) {
     duration: wechatOnIOS ? 430 : 520,
     easing: "cubic-bezier(.32,.05,.3,1)",
   });
-  turnAnimation.onfinish = clearPageTurn;
+  turnAnimation.onfinish = () => {
+    clearPageTurn();
+    afterTurn?.();
+  };
 }
 
 function render(key, animate = true) {
   clearPageTurn();
+  for (const animation of homeWalk) animation.cancel();
+  homeWalk = [];
   if (key === "cover" || !key) {
     current = "cover";
     sheet.hidden = true;
@@ -1124,9 +1206,12 @@ function render(key, animate = true) {
   document.getElementById("page-number").textContent =
     page.title + " · " + (index + 1) + " / " + pages.length;
 
+  const afterTurn = page.key === "about" ? revealHomeRoute : undefined;
   if (turningLeaf) {
     turningLeaf.classList.toggle("backwards", backwards);
-    animatePageTurn(backwards ? sheet : turningLeaf, backwards);
+    animatePageTurn(backwards ? sheet : turningLeaf, backwards, afterTurn);
+  } else {
+    afterTurn?.();
   }
   bindAlbum();
   bindPosterGallery(content);
