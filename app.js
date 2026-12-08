@@ -102,6 +102,7 @@ journeyRoute.setAttribute("viewBox", "0 0 600 400");
 journeyRoute.setAttribute("preserveAspectRatio", "none");
 journeyRoute.setAttribute("aria-hidden", "true");
 journeyRoute.classList.add("home-route");
+const journeyLine = "M18 385 C61 340 109 342 155 326 C221 302 248 258 361 258 C438 258 479 229 441 204 C411 183 333 189 277 186 C199 182 139 166 132 138 C123 105 232 115 297 93 C373 67 429 57 535 79";
 journeyRoute.innerHTML = `<defs>
   <filter id="journey-paper-wear" x="-5%" y="-8%" width="110%" height="116%">
     <feTurbulence type="fractalNoise" baseFrequency=".25 .38" numOctaves="3" seed="12" result="paperGrain"/>
@@ -110,12 +111,31 @@ journeyRoute.innerHTML = `<defs>
       values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2.7 0 0 0 -.55" result="grainMask"/>
     <feComposite in="softEdge" in2="grainMask" operator="in"/>
   </filter>
+  <filter id="journey-route-soften" x="-10%" y="-12%" width="120%" height="124%">
+    <feGaussianBlur stdDeviation="8"/>
+  </filter>
+  <mask id="journey-route-reveal" maskUnits="userSpaceOnUse" x="-15" y="-15" width="630" height="430">
+    <path class="home-route-pen" pathLength="100" d="${journeyLine}"/>
+  </mask>
+  <mask id="journey-route-current" maskUnits="userSpaceOnUse" x="-15" y="-15" width="630" height="430">
+    <path class="home-route-glint" filter="url(#journey-route-soften)" pathLength="100" d="${journeyLine}"/>
+  </mask>
 </defs>`;
 const routePath = document.createElementNS(journeyRoute.namespaceURI, "path");
-routePath.setAttribute("d", "M18 385 C61 340 109 342 155 326 C221 302 248 258 361 258 C438 258 479 229 441 204 C411 183 333 189 277 186 C199 182 139 166 132 138 C123 105 232 115 297 93 C373 67 429 57 535 79 C428 66 379 75 303 100 C238 122 134 112 139 138 C144 163 203 176 279 180 C334 183 415 176 448 199 C493 231 446 266 361 265 C251 264 225 311 157 332 C106 347 64 344 18 385Z");
+routePath.setAttribute("d", journeyLine + " C428 66 379 75 303 100 C238 122 134 112 139 138 C144 163 203 176 279 180 C334 183 415 176 448 199 C493 231 446 266 361 265 C251 264 225 311 157 332 C106 347 64 344 18 385Z");
 routePath.setAttribute("filter", "url(#journey-paper-wear)");
-journeyRoute.append(routePath);
-map.append(journeyRoute);
+routePath.classList.add("home-route-ink");
+const routeReveal = document.createElementNS(journeyRoute.namespaceURI, "g");
+routeReveal.classList.add("home-route-reveal");
+const routeCurrent = document.createElementNS(journeyRoute.namespaceURI, "g");
+routeCurrent.classList.add("home-route-current");
+routeCurrent.setAttribute("mask", "url(#journey-route-current)");
+routeCurrent.append(clone(routePath));
+routeReveal.append(clone(routePath), routeCurrent);
+journeyRoute.append(routePath, routeReveal);
+const routeLantern = el("span", "", "home-route-lantern");
+routeLantern.setAttribute("aria-hidden", "true");
+map.append(journeyRoute, routeLantern);
 for (const [key, year, label] of [
   ["origin", "2013—2015", "带着好奇，初识冥想"],
   ["practice", "2015—2022", "规律练习与带领"],
@@ -131,7 +151,14 @@ for (const [key, year, label] of [
   figure.src = "assets/home-" + key + ".png";
   figure.alt = "";
   const illustration = el("span", "", "home-journey-illustration");
-  illustration.append(figure, entryCue());
+  if (key === "origin") {
+    const lampArtwork = el("span", "", "home-lamp-artwork");
+    lampArtwork.append(figure);
+    illustration.append(lampArtwork);
+  } else {
+    illustration.append(figure);
+  }
+  illustration.append(entryCue());
   stop.append(illustration, caption);
   map.append(stop);
 }
@@ -195,7 +222,7 @@ sources.find((s) => s.id === "research").nodes = blocks(research)
       !n.textContent.includes("2026年浙江大学") &&
       !n.textContent.includes("共同第一作者") &&
       !n.textContent.includes("查看发表信息") &&
-      !n.textContent.includes("近400人"),
+      !n.textContent.replace(/\s/g, "").includes("近400人"),
   )
   .slice(0, 6)
   .concat([
@@ -280,6 +307,9 @@ designSheet.append(el("h1", "科学冥想 · 设计理念"),
 const designHero = el("figure", "", "design-hero");
 const seatedFigure = artworkCrop(132, 8, 493, 474, "design-warm-crop design-seated-art");
 const pathFigure = artworkCrop(666, 0, 774, 417, "design-warm-crop design-stage-art");
+pathFigure.innerHTML = `<svg class="design-ink-stroke" viewBox="0 0 774 417" aria-hidden="true" focusable="false">
+  <path pathLength="100" d="M28 383 C101 326 146 366 210 342 C279 318 284 304 364 312 C432 319 465 267 515 260 C584 250 641 294 717 185"/>
+</svg>`;
 const journeyCaption = el("figcaption", "", "design-path-labels");
 for (const label of ["跟随引导", "熟悉方法", "逐步自主练习"]) journeyCaption.append(el("span", label));
 designHero.append(seatedFigure, pathFigure, journeyCaption);
@@ -621,6 +651,7 @@ for (const [key, title, summary, imageFile] of [
   card.append(artwork, copy);
   if (key) {
     card.type = "button";
+    card.classList.add("paper-project-card");
     card.dataset.project = key;
     card.setAttribute("aria-haspopup", "dialog");
     card.append(entryCue());
@@ -761,7 +792,7 @@ const projectSpecs = [
   {key:"merp", label:"正念情绪调节", title:"每天 15 分钟，留意情绪，也练习如何回应。", paragraphs:[
     "正念情绪调节（MERP）是我独立设计的练习方案。",
     "通过每天 15 分钟的冥想练习，支持参与者觉察情绪与惯常反应，逐步探索更适合自己的回应方式。",
-  ], feedback:["我注视到了身体的信号，我接受一些不舒服，内心仿佛更豁达了……","用很具体的方法，体会呼吸的深远和力度，……这样也可以减少走神的频次。"], result:"截至 2026 年 11 月，已有近 400 人加入练习。"+award},
+  ], feedback:["我注视到了身体的信号，我接受一些不舒服，内心仿佛更豁达了……","用很具体的方法，体会呼吸的深远和力度，……这样也可以减少走神的频次。"], result:"获 2026 年全国应用心理专业学位研究生实践技能大赛二等奖\n截至 2026 年 11 月，已有近 400 人加入练习"},
 ];
 function projectContact(action) {
   const contact = el("div", "", "project-contact");
@@ -836,7 +867,7 @@ projectSpecs.forEach(({key,label,title,paragraphs,links:refs=[],feedback,result}
  }
  if(refs.length){const row=el('div','','project-references');refs.forEach(([label,url])=>{const a=el('a',label,'text-link');a.href=url;a.target='_blank';a.rel='noopener noreferrer';row.append(a);});detailCopy.append(row);}
  projectContent[key] = note;
- const button = el("button", "", "project-slip");
+ const button = el("button", "", "project-slip paper-project-card");
  button.type = "button";
  button.dataset.project = key;
  button.setAttribute("aria-haspopup", "dialog");
@@ -849,7 +880,7 @@ projectSpecs.forEach(({key,label,title,paragraphs,links:refs=[],feedback,result}
  button.append(el("span", label), artwork, entryCue());
  projectStrip.append(button);
 });
-const journalSlip = el("button", "", "project-slip");
+const journalSlip = el("button", "", "project-slip paper-project-card");
 journalSlip.type = "button";
 journalSlip.id = "jianji-record";
 journalSlip.dataset.project = "jianji-collaboration";
@@ -968,6 +999,8 @@ projectDialog.addEventListener("keydown", event => {
   projectDialog.close();
 });
 projectDialog.addEventListener("close", () => {
+  if (projectDialog.open) return;
+  projectOpener?.querySelector(".project-corner")?.remove();
   if (projectOpener?.isConnected) projectOpener.focus({ preventScroll: true });
 });
 document.addEventListener("click", event => {
@@ -976,6 +1009,8 @@ document.addEventListener("click", event => {
   const source = projectContent[key];
   if (!source) return;
   projectOpener = button;
+  const peel = button.classList.contains("paper-project-card") && !reduced();
+  projectDialog.toggleAttribute("data-card-origin", peel);
   projectDialog.dataset.note = key;
   projectDialog.setAttribute("aria-label",
     source.querySelector("h2")?.textContent || source.querySelector(".jianji-poster-frame")?.getAttribute("aria-label") || "手账纸片");
@@ -983,6 +1018,12 @@ document.addEventListener("click", event => {
   if (note.matches(".custom-detail:not(.service-poster-detail)")) note.prepend(projectDismiss);
   projectBody.replaceChildren(note);
   bindPosterGallery(projectBody);
+  if (peel) {
+    const corner = el("span", "", "project-corner");
+    corner.setAttribute("aria-hidden", "true");
+    button.append(corner);
+    corner.addEventListener("animationend", () => corner.remove(), { once: true });
+  }
   projectDialog.showModal();
   projectPaper.scrollTop = 0;
   projectDialog.focus();
@@ -1029,6 +1070,8 @@ const notebook = sheet.parentElement;
 let current = null;
 let turningLeaf = null;
 let turnAnimation = null;
+let homeWalk = [];
+let paperArrival = null;
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const wechatOnIOS = /MicroMessenger/i.test(navigator.userAgent)
   && /iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -1049,6 +1092,7 @@ function snapshotLeaf(fromCover) {
   leaf.inert = true;
   leaf.setAttribute("aria-hidden", "true");
   leaf.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+  leaf.querySelector(".home-route")?.classList.remove("is-flowing");
   Object.assign(leaf.style, {
     left: rect.left - bookRect.left - notebook.clientLeft + "px",
     top: rect.top - bookRect.top - notebook.clientTop + "px",
@@ -1058,6 +1102,74 @@ function snapshotLeaf(fromCover) {
   notebook.append(leaf);
   if (!fromCover) leaf.querySelector(".reader-content").scrollTop = content.scrollTop;
   return leaf;
+}
+
+function revealHomeRoute() {
+  if (current !== "about" || reduced()) return;
+  const route = content.querySelector(".home-route");
+  const path = route.querySelector(".home-route-pen");
+  const lantern = route.parentElement.querySelector(".home-route-lantern");
+  const revealLayer = route.querySelector(".home-route-reveal");
+  const length = path.getTotalLength();
+  const { width, height } = route.viewBox.baseVal;
+  const points = [];
+  let elapsed = 0;
+
+  // Give the 2015 and 2023 illustrations a little more time as the light passes.
+  for (let step = 0; step <= 100; step++) {
+    const progress = step / 100;
+    const distanceToStory = Math.min(Math.abs(progress - .355), Math.abs(progress - .654));
+    const storyPause = Math.max(0, 1 - distanceToStory / .07);
+    const arrival = Math.max(0, (progress - .9) / .1);
+    if (step > 0) elapsed += 1 + storyPause + arrival * 2.3;
+    const { x, y } = path.getPointAtLength(length * progress);
+    points.push({
+      left: (100 * x / width) + "%",
+      top: (100 * y / height) + "%",
+      opacity: Math.min(1, progress * 15) * (1 - arrival * .24),
+      elapsed,
+    });
+  }
+
+  // The same arc-length samples and start time keep the bright edge under the light.
+  const lanternFrames = points.map(({ elapsed: time, ...point }) => ({ ...point, offset: time / elapsed }));
+  const lineFrames = lanternFrames.map(({ offset }, step) => ({
+    strokeDashoffset: (100 - step) + "px",
+    offset,
+  }));
+  const timing = { duration: 32000, delay: 250, fill: "both" };
+
+  revealLayer.setAttribute("mask", "url(#journey-route-reveal)");
+  route.classList.add("is-drawing", "is-flowing");
+  const startTime = document.timeline?.currentTime;
+  const trace = path.animate(lineFrames, timing);
+  const light = lantern.animate(lanternFrames, timing);
+  if (startTime != null) trace.startTime = light.startTime = startTime;
+  homeWalk = [trace, light];
+  trace.onfinish = () => {
+    revealLayer.removeAttribute("mask");
+    route.classList.remove("is-drawing");
+  };
+}
+
+function finishReadingTurn() {
+  if (reduced()) return;
+  if (current === "about") {
+    revealHomeRoute();
+    return;
+  }
+  const paper = content.querySelector(".design-hero, .life-reading-focus");
+  if (!paper) return;
+  if (!("IntersectionObserver" in window)) {
+    paper.classList.add("paper-arrived");
+    return;
+  }
+  paperArrival = new IntersectionObserver(([entry], observer) => {
+    if (entry.intersectionRatio < .5 || !paper.isConnected) return;
+    paper.classList.add("paper-arrived");
+    observer.disconnect();
+  }, { root: content, threshold: .5 });
+  paperArrival.observe(paper);
 }
 
 function animatePageTurn(moving, backwards) {
@@ -1073,15 +1185,27 @@ function animatePageTurn(moving, backwards) {
     opacity: .96,
     offset: backwards ? .35 : .65,
   };
-  turnAnimation = moving.animate(backwards ? [folded, middle, flatPage] : [flatPage, middle, folded], {
-    duration: wechatOnIOS ? 430 : 520,
-    easing: "cubic-bezier(.32,.05,.3,1)",
+  const isCover = moving.classList.contains("turning-cover");
+  const frames = backwards ? [folded, middle, flatPage] : [flatPage, middle, folded];
+  const coverReleaseTime = 210;
+  const duration = (wechatOnIOS ? 430 : 520) + (isCover ? coverReleaseTime : 0);
+  if (isCover) frames.splice(1, 0, { ...flatPage, offset: coverReleaseTime / duration, easing: "cubic-bezier(.32,.05,.3,1)" });
+  turnAnimation = moving.animate(frames, {
+    duration,
+    easing: isCover ? "linear" : "cubic-bezier(.32,.05,.3,1)",
   });
-  turnAnimation.onfinish = clearPageTurn;
+  turnAnimation.onfinish = () => {
+    clearPageTurn();
+    finishReadingTurn();
+  };
 }
 
 function render(key, animate = true) {
   clearPageTurn();
+  paperArrival?.disconnect();
+  paperArrival = null;
+  for (const animation of homeWalk) animation.cancel();
+  homeWalk = [];
   if (key === "cover" || !key) {
     current = "cover";
     sheet.hidden = true;
@@ -1127,6 +1251,8 @@ function render(key, animate = true) {
   if (turningLeaf) {
     turningLeaf.classList.toggle("backwards", backwards);
     animatePageTurn(backwards ? sheet : turningLeaf, backwards);
+  } else {
+    finishReadingTurn();
   }
   bindAlbum();
   bindPosterGallery(content);
@@ -1171,7 +1297,14 @@ function bindAlbum() {
     start,
     last = 0;
   const show = (n, keepPhotoFocus = false) => {
-    i = (n + slides.length) % slides.length;
+    const next = (n + slides.length) % slides.length;
+    const moving = reduced() || i === next ? [] : [slides[i], slides[next]].map(slide => {
+      const style = getComputedStyle(slide);
+      const origin = { slide, left: slide.offsetLeft, transform: style.transform, filter: style.filter };
+      slide.getAnimations().forEach(animation => animation.cancel());
+      return origin;
+    });
+    i = next;
     slides.forEach((slide, index) => {
       const offset = (index - i + slides.length) % slides.length;
       const position = offset === 0 ? "current" : offset === 1 ? "next" : offset === slides.length - 1 ? "previous" : "";
@@ -1180,6 +1313,14 @@ function bindAlbum() {
       slide.setAttribute("aria-hidden", String(position !== "current"));
       slide.querySelector("button").tabIndex = position === "current" ? 0 : -1;
     });
+    for (const { slide, left, transform, filter } of moving) {
+      if (slide.hidden) continue;
+      const style = getComputedStyle(slide);
+      slide.animate([
+        { transform: `translateX(${left - slide.offsetLeft}px) ${transform}`, filter },
+        { transform: style.transform, filter: style.filter },
+      ], { duration: 320, easing: "cubic-bezier(.21,.66,.25,1)" });
+    }
     album.querySelector(".album-count").textContent =
       String(i + 1).padStart(2, "0") + " / " + String(slides.length).padStart(2, "0");
     if (keepPhotoFocus) slides[i].querySelector("button").focus({ preventScroll: true });
