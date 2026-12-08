@@ -222,7 +222,7 @@ sources.find((s) => s.id === "research").nodes = blocks(research)
       !n.textContent.includes("2026年浙江大学") &&
       !n.textContent.includes("共同第一作者") &&
       !n.textContent.includes("查看发表信息") &&
-      !n.textContent.includes("近400人"),
+      !n.textContent.replace(/\s/g, "").includes("近400人"),
   )
   .slice(0, 6)
   .concat([
@@ -307,6 +307,9 @@ designSheet.append(el("h1", "科学冥想 · 设计理念"),
 const designHero = el("figure", "", "design-hero");
 const seatedFigure = artworkCrop(132, 8, 493, 474, "design-warm-crop design-seated-art");
 const pathFigure = artworkCrop(666, 0, 774, 417, "design-warm-crop design-stage-art");
+pathFigure.innerHTML = `<svg class="design-ink-stroke" viewBox="0 0 774 417" aria-hidden="true" focusable="false">
+  <path pathLength="100" d="M28 383 C101 326 146 366 210 342 C279 318 284 304 364 312 C432 319 465 267 515 260 C584 250 641 294 717 185"/>
+</svg>`;
 const journeyCaption = el("figcaption", "", "design-path-labels");
 for (const label of ["跟随引导", "熟悉方法", "逐步自主练习"]) journeyCaption.append(el("span", label));
 designHero.append(seatedFigure, pathFigure, journeyCaption);
@@ -648,6 +651,7 @@ for (const [key, title, summary, imageFile] of [
   card.append(artwork, copy);
   if (key) {
     card.type = "button";
+    card.classList.add("paper-project-card");
     card.dataset.project = key;
     card.setAttribute("aria-haspopup", "dialog");
     card.append(entryCue());
@@ -788,7 +792,7 @@ const projectSpecs = [
   {key:"merp", label:"正念情绪调节", title:"每天 15 分钟，留意情绪，也练习如何回应。", paragraphs:[
     "正念情绪调节（MERP）是我独立设计的练习方案。",
     "通过每天 15 分钟的冥想练习，支持参与者觉察情绪与惯常反应，逐步探索更适合自己的回应方式。",
-  ], feedback:["我注视到了身体的信号，我接受一些不舒服，内心仿佛更豁达了……","用很具体的方法，体会呼吸的深远和力度，……这样也可以减少走神的频次。"], result:"截至 2026 年 11 月，已有近 400 人加入练习。"+award},
+  ], feedback:["我注视到了身体的信号，我接受一些不舒服，内心仿佛更豁达了……","用很具体的方法，体会呼吸的深远和力度，……这样也可以减少走神的频次。"], result:"获 2026 年全国应用心理专业学位研究生实践技能大赛二等奖\n截至 2026 年 11 月，已有近 400 人加入练习"},
 ];
 function projectContact(action) {
   const contact = el("div", "", "project-contact");
@@ -863,7 +867,7 @@ projectSpecs.forEach(({key,label,title,paragraphs,links:refs=[],feedback,result}
  }
  if(refs.length){const row=el('div','','project-references');refs.forEach(([label,url])=>{const a=el('a',label,'text-link');a.href=url;a.target='_blank';a.rel='noopener noreferrer';row.append(a);});detailCopy.append(row);}
  projectContent[key] = note;
- const button = el("button", "", "project-slip");
+ const button = el("button", "", "project-slip paper-project-card");
  button.type = "button";
  button.dataset.project = key;
  button.setAttribute("aria-haspopup", "dialog");
@@ -876,7 +880,7 @@ projectSpecs.forEach(({key,label,title,paragraphs,links:refs=[],feedback,result}
  button.append(el("span", label), artwork, entryCue());
  projectStrip.append(button);
 });
-const journalSlip = el("button", "", "project-slip");
+const journalSlip = el("button", "", "project-slip paper-project-card");
 journalSlip.type = "button";
 journalSlip.id = "jianji-record";
 journalSlip.dataset.project = "jianji-collaboration";
@@ -995,6 +999,8 @@ projectDialog.addEventListener("keydown", event => {
   projectDialog.close();
 });
 projectDialog.addEventListener("close", () => {
+  if (projectDialog.open) return;
+  projectOpener?.querySelector(".project-corner")?.remove();
   if (projectOpener?.isConnected) projectOpener.focus({ preventScroll: true });
 });
 document.addEventListener("click", event => {
@@ -1003,6 +1009,8 @@ document.addEventListener("click", event => {
   const source = projectContent[key];
   if (!source) return;
   projectOpener = button;
+  const peel = button.classList.contains("paper-project-card") && !reduced();
+  projectDialog.toggleAttribute("data-card-origin", peel);
   projectDialog.dataset.note = key;
   projectDialog.setAttribute("aria-label",
     source.querySelector("h2")?.textContent || source.querySelector(".jianji-poster-frame")?.getAttribute("aria-label") || "手账纸片");
@@ -1010,6 +1018,12 @@ document.addEventListener("click", event => {
   if (note.matches(".custom-detail:not(.service-poster-detail)")) note.prepend(projectDismiss);
   projectBody.replaceChildren(note);
   bindPosterGallery(projectBody);
+  if (peel) {
+    const corner = el("span", "", "project-corner");
+    corner.setAttribute("aria-hidden", "true");
+    button.append(corner);
+    corner.addEventListener("animationend", () => corner.remove(), { once: true });
+  }
   projectDialog.showModal();
   projectPaper.scrollTop = 0;
   projectDialog.focus();
@@ -1057,6 +1071,7 @@ let current = null;
 let turningLeaf = null;
 let turnAnimation = null;
 let homeWalk = [];
+let paperArrival = null;
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const wechatOnIOS = /MicroMessenger/i.test(navigator.userAgent)
   && /iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -1137,7 +1152,27 @@ function revealHomeRoute() {
   };
 }
 
-function animatePageTurn(moving, backwards, afterTurn) {
+function finishReadingTurn() {
+  if (reduced()) return;
+  if (current === "about") {
+    revealHomeRoute();
+    return;
+  }
+  const paper = content.querySelector(".design-hero, .life-reading-focus");
+  if (!paper) return;
+  if (!("IntersectionObserver" in window)) {
+    paper.classList.add("paper-arrived");
+    return;
+  }
+  paperArrival = new IntersectionObserver(([entry], observer) => {
+    if (entry.intersectionRatio < .5 || !paper.isConnected) return;
+    paper.classList.add("paper-arrived");
+    observer.disconnect();
+  }, { root: content, threshold: .5 });
+  paperArrival.observe(paper);
+}
+
+function animatePageTurn(moving, backwards) {
   const flat = wechatOnIOS
     ? "translateX(-2%) skewY(-3deg) scaleX(.035)"
     : "perspective(1800px) rotateY(-87deg)";
@@ -1150,18 +1185,25 @@ function animatePageTurn(moving, backwards, afterTurn) {
     opacity: .96,
     offset: backwards ? .35 : .65,
   };
-  turnAnimation = moving.animate(backwards ? [folded, middle, flatPage] : [flatPage, middle, folded], {
-    duration: wechatOnIOS ? 430 : 520,
-    easing: "cubic-bezier(.32,.05,.3,1)",
+  const isCover = moving.classList.contains("turning-cover");
+  const frames = backwards ? [folded, middle, flatPage] : [flatPage, middle, folded];
+  const coverReleaseTime = 210;
+  const duration = (wechatOnIOS ? 430 : 520) + (isCover ? coverReleaseTime : 0);
+  if (isCover) frames.splice(1, 0, { ...flatPage, offset: coverReleaseTime / duration, easing: "cubic-bezier(.32,.05,.3,1)" });
+  turnAnimation = moving.animate(frames, {
+    duration,
+    easing: isCover ? "linear" : "cubic-bezier(.32,.05,.3,1)",
   });
   turnAnimation.onfinish = () => {
     clearPageTurn();
-    afterTurn?.();
+    finishReadingTurn();
   };
 }
 
 function render(key, animate = true) {
   clearPageTurn();
+  paperArrival?.disconnect();
+  paperArrival = null;
   for (const animation of homeWalk) animation.cancel();
   homeWalk = [];
   if (key === "cover" || !key) {
@@ -1206,12 +1248,11 @@ function render(key, animate = true) {
   document.getElementById("page-number").textContent =
     page.title + " · " + (index + 1) + " / " + pages.length;
 
-  const afterTurn = page.key === "about" ? revealHomeRoute : undefined;
   if (turningLeaf) {
     turningLeaf.classList.toggle("backwards", backwards);
-    animatePageTurn(backwards ? sheet : turningLeaf, backwards, afterTurn);
+    animatePageTurn(backwards ? sheet : turningLeaf, backwards);
   } else {
-    afterTurn?.();
+    finishReadingTurn();
   }
   bindAlbum();
   bindPosterGallery(content);
@@ -1256,7 +1297,14 @@ function bindAlbum() {
     start,
     last = 0;
   const show = (n, keepPhotoFocus = false) => {
-    i = (n + slides.length) % slides.length;
+    const next = (n + slides.length) % slides.length;
+    const moving = reduced() || i === next ? [] : [slides[i], slides[next]].map(slide => {
+      const style = getComputedStyle(slide);
+      const origin = { slide, left: slide.offsetLeft, transform: style.transform, filter: style.filter };
+      slide.getAnimations().forEach(animation => animation.cancel());
+      return origin;
+    });
+    i = next;
     slides.forEach((slide, index) => {
       const offset = (index - i + slides.length) % slides.length;
       const position = offset === 0 ? "current" : offset === 1 ? "next" : offset === slides.length - 1 ? "previous" : "";
@@ -1265,6 +1313,14 @@ function bindAlbum() {
       slide.setAttribute("aria-hidden", String(position !== "current"));
       slide.querySelector("button").tabIndex = position === "current" ? 0 : -1;
     });
+    for (const { slide, left, transform, filter } of moving) {
+      if (slide.hidden) continue;
+      const style = getComputedStyle(slide);
+      slide.animate([
+        { transform: `translateX(${left - slide.offsetLeft}px) ${transform}`, filter },
+        { transform: style.transform, filter: style.filter },
+      ], { duration: 320, easing: "cubic-bezier(.21,.66,.25,1)" });
+    }
     album.querySelector(".album-count").textContent =
       String(i + 1).padStart(2, "0") + " / " + String(slides.length).padStart(2, "0");
     if (keepPhotoFocus) slides[i].querySelector("button").focus({ preventScroll: true });
